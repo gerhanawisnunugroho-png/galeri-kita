@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Museum Virtual 3D</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1c1522;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Minimal Translucent Dual Virtual Analog Joysticks */
+        .joystick-base {
+            position: relative;
+            width: 108px;
+            height: 108px;
+            border-radius: 9999px;
+            background: rgba(255, 250, 246, 0.16);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1.5px solid rgba(255, 240, 232, 0.42);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25), inset 0 0 16px rgba(255, 224, 198, 0.14);
+            touch-action: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .joystick-knob {
+            position: absolute;
+            width: 44px;
+            height: 44px;
+            border-radius: 9999px;
+            background: linear-gradient(145deg, rgba(255, 252, 248, 0.92), rgba(240, 224, 214, 0.8));
+            border: 1.5px solid rgba(212, 175, 110, 0.75);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            pointer-events: none;
+            transform: translate(0px, 0px);
+            transition: transform 0.08s ease-out;
+        }
+        .joystick-knob.dragging {
+            transition: none;
+        }
+        @media (min-width: 640px) {
+            .joystick-base {
+                width: 120px;
+                height: 120px;
+            }
+            .joystick-knob {
+                width: 48px;
+                height: 48px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Hidden File Inputs for Photo Upload -->
+    <input type="file" id="upload-single-input" accept="image/*" class="hidden">
+    <input type="file" id="upload-quick-input" accept="image/*" class="hidden">
+
+    <!-- Top-Right Minimal Icon Buttons (No text labels) -->
+    <div class="fixed top-3.5 right-3.5 sm:top-5 sm:right-5 z-20 flex items-center gap-2">
+        <button id="btn-quick-upload" aria-label="Upload Photo" class="w-10 h-10 rounded-full bg-white/25 hover:bg-white/40 text-white backdrop-blur-md border border-white/35 shadow-lg flex items-center justify-center transition active:scale-95">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+        </button>
+        <button id="btn-audio" aria-label="Toggle Audio" class="w-10 h-10 rounded-full bg-white/25 hover:bg-white/40 text-white backdrop-blur-md border border-white/35 shadow-lg flex items-center justify-center transition active:scale-95">
+            <svg id="icon-audio-off" class="w-5 h-5 opacity-80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+            </svg>
+            <svg id="icon-audio-on" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Bottom Dual Virtual Analog Joysticks (No text labels) -->
+    <div class="fixed bottom-4 left-4 right-4 sm:bottom-6 sm:left-7 sm:right-7 z-20 flex items-end justify-between pointer-events-none">
+        <div class="pointer-events-auto">
+            <div id="joy-move" class="joystick-base">
+                <div id="knob-move" class="joystick-knob"></div>
+            </div>
+        </div>
+        <div class="pointer-events-auto">
+            <div id="joy-look" class="joystick-base">
+                <div id="knob-look" class="joystick-knob"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Clean Fullscreen Photo Lightbox (ONLY photo + close & upload icons) -->
+    <div id="art-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div class="fixed top-4 right-4 sm:top-6 sm:right-6 z-50 flex items-center gap-2.5">
+            <button id="modal-upload-btn" aria-label="Replace Photo" class="w-11 h-11 rounded-full bg-white/15 hover:bg-white/30 text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                </svg>
+            </button>
+            <button id="modal-close" aria-label="Close" class="w-11 h-11 rounded-full bg-white/15 hover:bg-white/30 text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition active:scale-95">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        <img id="modal-img" src="" alt="" class="max-w-[92vw] max-h-[86vh] w-auto h-auto object-contain rounded-xl shadow-2xl border border-white/15">
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // ============================================================
+        // 1. CORRIDOR CONFIG & STATE
+        // ============================================================
+        const CORRIDOR = {
+            width: 4.8,
+            length: 44,
+            height: 5.2,
+            minX: -0.95,
+            maxX: 0.95,
+            minZ: -19.2,
+            maxZ: 20.2
+        };
+
+        const INITIAL_POS = { x: 0, y: 1.7, z: 19.6 };
+        let camYaw = 0;
+        let camPitch = 0;
+
+        let scene, camera, renderer, clock;
+        let bokehPoints = null;
+        let nightSkyMaterial = null;
+        const fairyBulbs = [];
+        const clickableMeshes = [];
+        const artworks = [];
+
+        let activeArtIndex = 0;
+        let nextQuickUploadIndex = 0;
+
+        const moveInput = { x: 0, y: 0 };
+        const lookInput = { x: 0, y: 0 };
+        const keys = {};
+
+        // ============================================================
+        // 2. 11 PURE ARTWORK SPECS (NO TITLES OR DESCRIPTIONS)
+        // ============================================================
+        const artSpecs = [
+            // Left wall (5)
+            { type: "sunset-hills", c1: "#f9e3cf", c2: "#e8b490", acc: "#f59e62", side: "left", z: 14 },
+            { type: "architecture", c1: "#e6dfd5", c2: "#4d6775", acc: "#c97a57", side: "left", z: 7 },
+            { type: "city-night", c1: "#0d1b36", c2: "#192a4a", acc: "#f5d78e", side: "left", z: 0 },
+            { type: "ocean-horizon", c1: "#d0e2eb", c2: "#8cb4c2", acc: "#fff3d6", side: "left", z: -7 },
+            { type: "botanical-minimal", c1: "#f2eee7", c2: "#e4dfd5", acc: "#9eb398", side: "left", z: -14 },
+
+            // Right wall (5)
+            { type: "abstract", c1: "#f5f1e8", c2: "#9c6b53", acc: "#d8a45c", side: "right", z: 14 },
+            { type: "ocean-horizon", c1: "#dce7ed", c2: "#799fb3", acc: "#ffefc7", side: "right", z: 7 },
+            { type: "architecture", c1: "#ece8e0", c2: "#6f8572", acc: "#d18260", side: "right", z: 0 },
+            { type: "abstract", c1: "#f4eee6", c2: "#2a456b", acc: "#df916a", side: "right", z: -7 },
+            { type: "sunset-hills", c1: "#f2e6e1", c2: "#c99aa0", acc: "#f2d398", side: "right", z: -14 },
+
+            // Centerpiece (1)
+            { type: "grand-finale", c1: "#1d355e", c2: "#0f203d", acc: "#f5d78e", side: "center", z: -22 }
+        ];
+
+        // ============================================================
+        // 3. PROCEDURAL TEXTURES
+        // ============================================================
+        function createBlueCarpetTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#12316b';
+            ctx.fillRect(0, 0, 256, 256);
+
+            for (let y = 0; y < 256; y += 2) {
+                for (let x = 0; x < 256; x += 4) {
+                    const shade = Math.random();
+                    ctx.fillStyle = shade > 0.5 ? 'rgba(42, 85, 165, 0.28)' : 'rgba(8, 22, 52, 0.26)';
+                    ctx.fillRect(x, y, 2, 1);
+                }
+            }
+            ctx.strokeStyle = 'rgba(218, 190, 130, 0.08)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(8, 8, 240, 240);
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(2, 18);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function createMarbleTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#f2ede8';
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.strokeStyle = 'rgba(180, 168, 158, 0.28)';
+            for (let i = 0; i < 14; i++) {
+                ctx.lineWidth = Math.random() * 1.8 + 0.4;
+                ctx.beginPath();
+                ctx.moveTo(Math.random() * 256, 0);
+                ctx.bezierCurveTo(Math.random() * 256, 80, Math.random() * 256, 170, Math.random() * 256, 256);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 14);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function createWallTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, 256);
+            grad.addColorStop(0, '#ead8d2');
+            grad.addColorStop(0.55, '#f2e3dc');
+            grad.addColorStop(1, '#e5cfc7');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 256, 256);
+
+            for (let i = 0; i < 1600; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(186,142,130,0.035)' : 'rgba(255,248,242,0.04)';
+                ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(6, 1);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function createNightSkyTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 1024;
+            const ctx = c.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, 1024);
+            grad.addColorStop(0, '#070f24');
+            grad.addColorStop(0.5, '#0d1b3d');
+            grad.addColorStop(1, '#09142e');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 1024);
+
+            for (let i = 0; i < 10; i++) {
+                const gx = Math.random() * 512;
+                const gy = Math.random() * 1024;
+                const gr = 90 + Math.random() * 140;
+                const neb = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+                neb.addColorStop(0, 'rgba(92, 118, 185, 0.08)');
+                neb.addColorStop(1, 'rgba(92, 118, 185, 0)');
+                ctx.fillStyle = neb;
+                ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+            }
+
+            for (let i = 0; i < 360; i++) {
+                const sx = Math.random() * 512;
+                const sy = Math.random() * 1024;
+                const sr = Math.random() < 0.85 ? Math.random() * 1.3 + 0.4 : Math.random() * 2.2 + 1.2;
+                const alpha = 0.45 + Math.random() * 0.55;
+                ctx.fillStyle = Math.random() > 0.25 ? 'rgba(255,246,224,' + alpha + ')' : 'rgba(202,220,255,' + alpha + ')';
+                ctx.beginPath();
+                ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 3);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function createArtworkCanvas(spec, isHero) {
+            const c = document.createElement('canvas');
+            c.width = isHero ? 800 : 560;
+            c.height = isHero ? 520 : 400;
+            const w = c.width, h = c.height;
+            const ctx = c.getContext('2d');
+
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, spec.c1);
+            grad.addColorStop(1, spec.c2);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            if (spec.type === 'sunset-hills') {
+                ctx.fillStyle = spec.acc;
+                ctx.beginPath();
+                ctx.arc(w * 0.52, h * 0.52, h * 0.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(110, 68, 62, 0.45)';
+                ctx.beginPath();
+                ctx.moveTo(0, h * 0.72);
+                ctx.quadraticCurveTo(w * 0.35, h * 0.5, w * 0.7, h * 0.72);
+                ctx.quadraticCurveTo(w * 0.88, h * 0.62, w, h * 0.74);
+                ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
+            } else if (spec.type === 'city-night') {
+                ctx.fillStyle = 'rgba(255,240,190,0.9)';
+                ctx.beginPath(); ctx.arc(w * 0.76, h * 0.22, 28, 0, Math.PI * 2); ctx.fill();
+                for (let i = 0; i < 45; i++) {
+                    ctx.fillStyle = 'rgba(255,235,180,' + (0.3 + Math.random() * 0.7) + ')';
+                    ctx.fillRect(Math.random() * w, Math.random() * h * 0.55, 2.5, 2.5);
+                }
+                for (let bx = 0; bx < w; bx += 42) {
+                    const bh = 80 + Math.random() * 140;
+                    ctx.fillStyle = '#0a1224';
+                    ctx.fillRect(bx, h - bh, 38, bh);
+                    for (let wy = h - bh + 12; wy < h - 16; wy += 18) {
+                        if (Math.random() > 0.35) {
+                            ctx.fillStyle = spec.acc;
+                            ctx.fillRect(bx + 8, wy, 7, 9);
+                            ctx.fillRect(bx + 22, wy, 7, 9);
+                        }
+                    }
+                }
+            } else if (spec.type === 'ocean-horizon') {
+                ctx.fillStyle = spec.acc;
+                ctx.beginPath(); ctx.arc(w * 0.5, h * 0.44, 42, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = 'rgba(28, 72, 108, 0.35)';
+                ctx.fillRect(0, h * 0.52, w, h * 0.48);
+                ctx.fillStyle = 'rgba(255, 245, 215, 0.45)';
+                for (let i = 0; i < 12; i++) {
+                    ctx.fillRect(w * 0.5 - (45 - i * 2), h * 0.54 + i * 11, (90 - i * 4), 4);
+                }
+            } else if (spec.type === 'grand-finale') {
+                const rad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.6);
+                rad.addColorStop(0, 'rgba(245, 215, 142, 0.32)');
+                rad.addColorStop(1, 'rgba(15, 32, 61, 0)');
+                ctx.fillStyle = rad;
+                ctx.fillRect(0, 0, w, h);
+
+                ctx.strokeStyle = 'rgba(245, 215, 142, 0.6)';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(28, 28, w - 56, h - 56);
+
+                for (let i = 0; i < 95; i++) {
+                    ctx.fillStyle = 'rgba(255, 240, 200, ' + (0.25 + Math.random() * 0.7) + ')';
+                    ctx.beginPath();
+                    ctx.arc(Math.random() * w, Math.random() * h, Math.random() * 2.6 + 0.6, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Pure glowing crescent moon & soft silhouette reflection (no text)
+                ctx.fillStyle = 'rgba(255, 244, 212, 0.92)';
+                ctx.beginPath();
+                ctx.arc(w / 2, h / 2 - 22, 64, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#182c52';
+                ctx.beginPath();
+                ctx.arc(w / 2 + 22, h / 2 - 34, 56, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = spec.acc;
+                ctx.globalAlpha = 0.55;
+                ctx.beginPath(); ctx.arc(w * 0.36, h * 0.45, h * 0.24, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = spec.c2;
+                ctx.beginPath(); ctx.arc(w * 0.62, h * 0.52, h * 0.2, 0, Math.PI * 2); ctx.fill();
+                ctx.globalAlpha = 1;
+                ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(24, 24, w - 48, h - 48);
+            }
+
+            return c;
+        }
+
+        // ============================================================
+        // 4. INIT 3D SCENE
+        // ============================================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+            clock = new THREE.Clock();
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color('#201926');
+            scene.fog = new THREE.Fog('#2b2029', 22, 54);
+
+            camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.rotation.order = 'YXZ';
+            camera.position.set(INITIAL_POS.x, INITIAL_POS.y, INITIAL_POS.z);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            container.appendChild(renderer.domElement);
+
+            buildLighting();
+            buildCorridorArchitecture();
+            buildWallSconces();
+            buildFairyLightsAndBokeh();
+            buildRosePetals();
+            buildArtworksWithBarriers();
+            buildBenches();
+            buildPottedPlants();
+            setupControls();
+            setupUIEvents();
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        // ============================================================
+        // 5. LIGHTING & ROMANTIC CORRIDOR ARCHITECTURE
+        // ============================================================
+        function buildLighting() {
+            const hemi = new THREE.HemisphereLight('#ffe9d6', '#162547', 0.58);
+            hemi.position.set(0, CORRIDOR.height, 0);
+            scene.add(hemi);
+
+            const ambient = new THREE.AmbientLight('#f9dfd4', 0.26);
+            scene.add(ambient);
+
+            for (let z = -18; z <= 18; z += 9) {
+                const pLight = new THREE.PointLight('#ffcb8e', 0.45, 20, 1.8);
+                pLight.position.set(0, CORRIDOR.height - 0.85, z);
+                scene.add(pLight);
+            }
+
+            const heroLight = new THREE.PointLight('#ffdca8', 1.0, 16, 1.3);
+            heroLight.position.set(0, 4.2, -19.2);
+            scene.add(heroLight);
+        }
+
+        function buildCorridorArchitecture() {
+            const W = CORRIDOR.width, L = CORRIDOR.length, H = CORRIDOR.height;
+
+            const marbleMat = new THREE.MeshStandardMaterial({ map: createMarbleTexture(), roughness: 0.22, metalness: 0.08 });
+            const floorMarble = new THREE.Mesh(new THREE.PlaneGeometry(W, L), marbleMat);
+            floorMarble.rotation.x = -Math.PI / 2;
+            scene.add(floorMarble);
+
+            const carpetMat = new THREE.MeshStandardMaterial({ map: createBlueCarpetTexture(), roughness: 0.92, metalness: 0.02 });
+            const carpet = new THREE.Mesh(new THREE.PlaneGeometry(W - 1.35, L - 0.6), carpetMat);
+            carpet.rotation.x = -Math.PI / 2;
+            carpet.position.y = 0.015;
+            scene.add(carpet);
+
+            const goldAccentMat = new THREE.MeshStandardMaterial({ color: '#d8ba78', roughness: 0.3, metalness: 0.72 });
+            const carpetEdgeOffset = (W - 1.35) / 2;
+            [-carpetEdgeOffset, carpetEdgeOffset].forEach(x => {
+                const trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, L - 0.6), goldAccentMat);
+                trim.position.set(x, 0.018, 0);
+                scene.add(trim);
+            });
+
+            const wallMat = new THREE.MeshStandardMaterial({ map: createWallTexture(), roughness: 0.85 });
+            const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(L, H), wallMat);
+            leftWall.position.set(-W / 2, H / 2, 0);
+            leftWall.rotation.y = Math.PI / 2;
+            scene.add(leftWall);
+
+            const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(L, H), wallMat);
+            rightWall.position.set(W / 2, H / 2, 0);
+            rightWall.rotation.y = -Math.PI / 2;
+            scene.add(rightWall);
+
+            const backWall = new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallMat);
+            backWall.position.set(0, H / 2, -L / 2);
+            scene.add(backWall);
+
+            const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallMat);
+            frontWall.position.set(0, H / 2, L / 2);
+            frontWall.rotation.y = Math.PI;
+            scene.add(frontWall);
+
+            const woodMat = new THREE.MeshStandardMaterial({ color: '#e8d7ce', roughness: 0.58 });
+            [-W / 2 + 0.03, W / 2 - 0.03].forEach(x => {
+                const base = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.92, L), woodMat);
+                base.position.set(x, 0.46, 0);
+                scene.add(base);
+
+                const chairRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, L), goldAccentMat);
+                chairRail.position.set(x, 0.94, 0);
+                scene.add(chairRail);
+
+                const crown = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, L), woodMat);
+                crown.position.set(x, H - 0.08, 0);
+                scene.add(crown);
+            });
+
+            const ceilingMat = new THREE.MeshStandardMaterial({ color: '#261e26', roughness: 0.88 });
+            const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ceilingMat);
+            ceiling.rotation.x = Math.PI / 2;
+            ceiling.position.y = H;
+            scene.add(ceiling);
+
+            nightSkyMaterial = new THREE.MeshBasicMaterial({ map: createNightSkyTexture(), color: '#ffffff' });
+            const skylight = new THREE.Mesh(new THREE.PlaneGeometry(2.15, L - 4), nightSkyMaterial);
+            skylight.rotation.x = Math.PI / 2;
+            skylight.position.y = H - 0.02;
+            scene.add(skylight);
+
+            [-1.08, 1.08].forEach(x => {
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, L - 4), goldAccentMat);
+                rail.position.set(x, H - 0.06, 0);
+                scene.add(rail);
+            });
+
+            for (let z = -18; z <= 18; z += 6) {
+                const beam = new THREE.Mesh(new THREE.BoxGeometry(W, 0.18, 0.22), ceilingMat);
+                beam.position.set(0, H - 0.09, z);
+                scene.add(beam);
+
+                const beamGold = new THREE.Mesh(new THREE.BoxGeometry(W - 0.4, 0.03, 0.05), goldAccentMat);
+                beamGold.position.set(0, H - 0.19, z);
+                scene.add(beamGold);
+            }
+        }
+
+        function buildWallSconces() {
+            const brassMat = new THREE.MeshStandardMaterial({ color: '#d8ba78', roughness: 0.28, metalness: 0.8 });
+            const glowMat = new THREE.MeshBasicMaterial({ color: '#ffdfa8' });
+            const zPositions = [10.5, 3.5, -3.5, -10.5];
+
+            zPositions.forEach(z => {
+                [-CORRIDOR.width / 2 + 0.05, CORRIDOR.width / 2 - 0.05].forEach((x, idx) => {
+                    const sconce = new THREE.Group();
+                    sconce.position.set(x, 2.25, z);
+                    sconce.rotation.y = idx === 0 ? Math.PI / 2 : -Math.PI / 2;
+
+                    sconce.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.04), brassMat));
+
+                    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.24, 14), glowMat);
+                    shade.position.set(0, 0.06, 0.1);
+                    sconce.add(shade);
+
+                    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.025, 14), brassMat);
+                    capTop.position.set(0, 0.185, 0.1);
+                    sconce.add(capTop);
+
+                    scene.add(sconce);
+
+                    if (z === 10.5 || z === -3.5) {
+                        const sLight = new THREE.PointLight('#ffc98a', 0.35, 7.5, 2);
+                        sLight.position.set(idx === 0 ? x + 0.35 : x - 0.35, 2.3, z);
+                        scene.add(sLight);
+                    }
+                });
+            });
+        }
+
+        function buildFairyLightsAndBokeh() {
+            const wireMat = new THREE.MeshBasicMaterial({ color: '#3d312c' });
+            const bulbGeo = new THREE.SphereGeometry(0.042, 8, 8);
+            const halfW = CORRIDOR.width / 2 - 0.15;
+
+            for (let z = -17.5; z <= 17.5; z += 5) {
+                const curve = new THREE.CatmullRomCurve3([
+                    new THREE.Vector3(-halfW, 4.65, z),
+                    new THREE.Vector3(-halfW * 0.45, 4.22, z + 0.2),
+                    new THREE.Vector3(0, 4.08, z + 0.28),
+                    new THREE.Vector3(halfW * 0.45, 4.22, z + 0.2),
+                    new THREE.Vector3(halfW, 4.65, z)
+                ]);
+                scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.008, 6, false), wireMat));
+
+                const pts = curve.getPoints(9);
+                pts.forEach((pt, i) => {
+                    if (i === 0 || i === pts.length - 1) return;
+                    const bulb = new THREE.Mesh(bulbGeo, new THREE.MeshBasicMaterial({ color: '#ffe1a3' }));
+                    bulb.position.copy(pt);
+                    bulb.position.y -= 0.04;
+                    scene.add(bulb);
+                    fairyBulbs.push({ mesh: bulb, phase: Math.random() * Math.PI * 2 });
+                });
+            }
+
+            const count = 90;
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * (CORRIDOR.width - 0.8);
+                positions[i * 3 + 1] = 0.6 + Math.random() * 3.8;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * (CORRIDOR.length - 4);
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({
+                color: '#ffdf9e',
+                size: 0.085,
+                transparent: true,
+                opacity: 0.65,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            bokehPoints = new THREE.Points(geo, mat);
+            scene.add(bokehPoints);
+        }
+
+        function buildRosePetals() {
+            const petalGeo = new THREE.CircleGeometry(0.055, 6);
+            const colors = ['#b91c3c', '#d14764', '#e88b9c', '#9e1934'];
+            const mats = colors.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, side: THREE.DoubleSide }));
+            const edgeX = CORRIDOR.width / 2 - 0.34;
+
+            for (let i = 0; i < 64; i++) {
+                const side = Math.random() > 0.5 ? 1 : -1;
+                const petal = new THREE.Mesh(petalGeo, mats[i % mats.length]);
+                petal.position.set(side * (edgeX - Math.random() * 0.42), 0.025 + Math.random() * 0.008, (Math.random() - 0.5) * (CORRIDOR.length - 5));
+                petal.rotation.set(-Math.PI / 2 + (Math.random() - 0.5) * 0.25, 0, Math.random() * Math.PI * 2);
+                petal.scale.set(1.2, 0.75 + Math.random() * 0.35, 1);
+                scene.add(petal);
+            }
+        }
+
+        // ============================================================
+        // 6. PURE PHOTO FRAMES, PICTURE LIGHTS & VELVET ROPE BARRIERS
+        // ============================================================
+        function buildStanchionBarrier(posX, posZ, width, rotY) {
+            const group = new THREE.Group();
+            group.position.set(posX, 0, posZ);
+            group.rotation.y = rotY;
+
+            const goldMat = new THREE.MeshStandardMaterial({ color: '#d4b26a', roughness: 0.25, metalness: 0.85 });
+            const ropeMat = new THREE.MeshStandardMaterial({ color: '#9e1b32', roughness: 0.82 });
+
+            const halfSpan = width / 2;
+            [-halfSpan, halfSpan].forEach(lx => {
+                const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.035, 16), goldMat);
+                base.position.set(lx, 0.018, 0);
+                group.add(base);
+
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.86, 12), goldMat);
+                pole.position.set(lx, 0.45, 0);
+                group.add(pole);
+
+                const finial = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 12), goldMat);
+                finial.position.set(lx, 0.9, 0);
+                group.add(finial);
+            });
+
+            const curve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-halfSpan, 0.78, 0),
+                new THREE.Vector3(0, 0.56, 0),
+                new THREE.Vector3(halfSpan, 0.78, 0)
+            ]);
+            const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.022, 8, false), ropeMat);
+            group.add(rope);
+
+            scene.add(group);
+        }
+
+        function buildArtworksWithBarriers() {
+            const frameGoldMat = new THREE.MeshStandardMaterial({ color: '#c9a65f', roughness: 0.32, metalness: 0.78 });
+            const brassMat = new THREE.MeshStandardMaterial({ color: '#d8ba78', roughness: 0.3, metalness: 0.82 });
+            const bulbGlowMat = new THREE.MeshBasicMaterial({ color: '#ffe8bd' });
+
+            artSpecs.forEach((spec, idx) => {
+                const isHero = spec.side === 'center';
+                const frameW = isHero ? 2.85 : 1.95;
+                const frameH = isHero ? 1.88 : 1.38;
+
+                const canvas = createArtworkCanvas(spec, isHero);
+                const texture = new THREE.CanvasTexture(canvas);
+                texture.encoding = THREE.sRGBEncoding;
+
+                const artMat = new THREE.MeshBasicMaterial({ map: texture });
+                const group = new THREE.Group();
+
+                if (spec.side === 'left') {
+                    group.position.set(-CORRIDOR.width / 2 + 0.04, 2.08, spec.z);
+                    group.rotation.y = Math.PI / 2;
+                    buildStanchionBarrier(-CORRIDOR.width / 2 + 0.68, spec.z, 2.15, Math.PI / 2);
+                } else if (spec.side === 'right') {
+                    group.position.set(CORRIDOR.width / 2 - 0.04, 2.08, spec.z);
+                    group.rotation.y = -Math.PI / 2;
+                    buildStanchionBarrier(CORRIDOR.width / 2 - 0.68, spec.z, 2.15, -Math.PI / 2);
+                } else {
+                    group.position.set(0, 2.25, -CORRIDOR.length / 2 + 0.05);
+                    buildStanchionBarrier(0, -CORRIDOR.length / 2 + 1.05, 3.05, 0);
+                }
+
+                const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.16, frameH + 0.16, 0.07), frameGoldMat);
+                group.add(frameMesh);
+
+                const photoMesh = new THREE.Mesh(new THREE.PlaneGeometry(frameW, frameH), artMat);
+                photoMesh.position.z = 0.04;
+                photoMesh.userData = { artIndex: idx };
+                group.add(photoMesh);
+                clickableMeshes.push(photoMesh);
+
+                const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.24), brassMat);
+                lampArm.position.set(0, frameH / 2 + 0.22, 0.1);
+                group.add(lampArm);
+
+                const lampHead = new THREE.Mesh(new THREE.BoxGeometry(isHero ? 0.9 : 0.6, 0.05, 0.07), brassMat);
+                lampHead.position.set(0, frameH / 2 + 0.22, 0.22);
+                group.add(lampHead);
+
+                const lampStrip = new THREE.Mesh(new THREE.PlaneGeometry(isHero ? 0.84 : 0.54, 0.04), bulbGlowMat);
+                lampStrip.position.set(0, frameH / 2 + 0.194, 0.22);
+                lampStrip.rotation.x = Math.PI / 2;
+                group.add(lampStrip);
+
+                scene.add(group);
+
+                artworks.push({
+                    index: idx,
+                    material: artMat,
+                    dataUrl: canvas.toDataURL('image/jpeg', 0.9)
+                });
+            });
+        }
+
+        function buildBenches() {
+            const leatherMat = new THREE.MeshStandardMaterial({ color: '#f2e8dc', roughness: 0.55 });
+            const legMat = new THREE.MeshStandardMaterial({ color: '#c8a662', roughness: 0.35, metalness: 0.7 });
+
+            [3.5, -10.5].forEach(z => {
+                const bench = new THREE.Group();
+                bench.position.set(0, 0, z);
+
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 1.55), leatherMat);
+                seat.position.y = 0.44;
+                bench.add(seat);
+
+                [[-0.22, -0.62], [0.22, -0.62], [-0.22, 0.62], [0.22, 0.62]].forEach(p => {
+                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.42, 8), legMat);
+                    leg.position.set(p[0], 0.21, p[1]);
+                    bench.add(leg);
+                });
+
+                scene.add(bench);
+            });
+        }
+
+        function buildPottedPlants() {
+            const potMat = new THREE.MeshStandardMaterial({ color: '#efe6dc', roughness: 0.65 });
+            const leafMat = new THREE.MeshStandardMaterial({ color: '#3b6647', roughness: 0.75 });
+            const positions = [
+                [-1.92, -21.1], [1.92, -21.1],
+                [-1.92, 20.8], [1.92, 20.8]
+            ];
+
+            positions.forEach(pos => {
+                const g = new THREE.Group();
+                g.position.set(pos[0], 0, pos[1]);
+
+                const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.42, 12), potMat);
+                pot.position.y = 0.21;
+                g.add(pot);
+
+                for (let i = 0; i < 6; i++) {
+                    const angle = (i / 6) * Math.PI * 2;
+                    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.48, 6), leafMat);
+                    leaf.position.set(Math.cos(angle) * 0.12, 0.56, Math.sin(angle) * 0.12);
+                    leaf.rotation.z = Math.cos(angle) * 0.42;
+                    leaf.rotation.x = Math.sin(angle) * 0.42;
+                    g.add(leaf);
+                }
+                scene.add(g);
+            });
+        }
+
+        // ============================================================
+        // 7. CONTROLS: DUAL ANALOG JOYSTICKS, WASD/ARROWS, DRAG & TAP
+        // ============================================================
+        function bindJoystick(baseId, knobId, outputObj) {
+            const base = document.getElementById(baseId);
+            const knob = document.getElementById(knobId);
+            let activeId = null;
+            const maxRadius = 34;
+
+            function updateKnob(clientX, clientY) {
+                const rect = base.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                let dx = clientX - cx;
+                let dy = clientY - cy;
+                const dist = Math.hypot(dx, dy);
+                if (dist > maxRadius) {
+                    dx = (dx / dist) * maxRadius;
+                    dy = (dy / dist) * maxRadius;
+                }
+                knob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+                outputObj.x = dx / maxRadius;
+                outputObj.y = dy / maxRadius;
+            }
+
+            function resetKnob() {
+                activeId = null;
+                knob.classList.remove('dragging');
+                knob.style.transform = 'translate(0px, 0px)';
+                outputObj.x = 0;
+                outputObj.y = 0;
+            }
+
+            base.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                activeId = e.pointerId;
+                knob.classList.add('dragging');
+                base.setPointerCapture(e.pointerId);
+                updateKnob(e.clientX, e.clientY);
+            });
+            base.addEventListener('pointermove', (e) => {
+                if (e.pointerId !== activeId) return;
+                updateKnob(e.clientX, e.clientY);
+            });
+            base.addEventListener('pointerup', (e) => {
+                if (e.pointerId !== activeId) return;
+                resetKnob();
+            });
+            base.addEventListener('pointercancel', resetKnob);
+        }
+
+        function setupControls() {
+            bindJoystick('joy-move', 'knob-move', moveInput);
+            bindJoystick('joy-look', 'knob-look', lookInput);
+
+            window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+            window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+            const dom = renderer.domElement;
+            const raycaster = new THREE.Raycaster();
+            const pointer = new THREE.Vector2();
+            let isDragging = false;
+            let movedDist = 0;
+            let lastX = 0, lastY = 0;
+
+            dom.addEventListener('pointerdown', (e) => {
+                isDragging = true;
+                movedDist = 0;
+                lastX = e.clientX;
+                lastY = e.clientY;
+            });
+
+            dom.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - lastX;
+                const dy = e.clientY - lastY;
+                movedDist += Math.hypot(dx, dy);
+                lastX = e.clientX;
+                lastY = e.clientY;
+
+                camYaw -= dx * 0.0042;
+                camPitch -= dy * 0.0032;
+                camPitch = Math.max(-0.65, Math.min(0.65, camPitch));
+            });
+
+            dom.addEventListener('pointerup', (e) => {
+                if (!isDragging) return;
+                isDragging = false;
+
+                if (movedDist < 8) {
+                    const rect = dom.getBoundingClientRect();
+                    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                    raycaster.setFromCamera(pointer, camera);
+                    const hits = raycaster.intersectObjects(clickableMeshes);
+                    if (hits.length > 0) {
+                        openArtworkModal(hits[0].object.userData.artIndex);
+                    }
+                }
+            });
+        }
+
+        // ============================================================
+        // 8. FULLSCREEN PHOTO LIGHTBOX, UPLOAD & AMBIENT PIANO
+        // ============================================================
+        function openArtworkModal(index) {
+            activeArtIndex = index;
+            const art = artworks[index];
+            document.getElementById('modal-img').src = art.dataUrl;
+            const modal = document.getElementById('art-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeArtworkModal() {
+            const modal = document.getElementById('art-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function applyUploadedFile(file, artIndex) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                const dataUrl = ev.target.result;
+                const img = new Image();
+                img.onload = function () {
+                    const art = artworks[artIndex];
+                    const tex = new THREE.Texture(img);
+                    tex.encoding = THREE.sRGBEncoding;
+                    tex.needsUpdate = true;
+                    art.material.map = tex;
+                    art.material.needsUpdate = true;
+                    art.dataUrl = dataUrl;
+
+                    if (document.getElementById('art-modal').classList.contains('flex') && activeArtIndex === artIndex) {
+                        document.getElementById('modal-img').src = dataUrl;
+                    }
+                };
+                img.src = dataUrl;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        let audioCtx = null;
+        let audioTimer = null;
+        let isAudioPlaying = false;
+        const chords = [
+            [261.63, 329.63, 392.00, 493.88],
+            [220.00, 261.63, 329.63, 392.00],
+            [174.61, 220.00, 261.63, 329.63],
+            [196.00, 246.94, 293.66, 392.00]
+        ];
+        let chordIdx = 0;
+
+        function playSoftChord() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const notes = chords[chordIdx % chords.length];
+            chordIdx++;
+
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now + i * 0.14);
+
+                gain.gain.setValueAtTime(0.0001, now + i * 0.14);
+                gain.gain.exponentialRampToValueAtTime(0.045, now + i * 0.14 + 0.08);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 3.4);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + i * 0.14);
+                osc.stop(now + i * 0.14 + 3.5);
+            });
+        }
+
+        function toggleAudio() {
+            const offIcon = document.getElementById('icon-audio-off');
+            const onIcon = document.getElementById('icon-audio-on');
+            if (!isAudioPlaying) {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                isAudioPlaying = true;
+                playSoftChord();
+                audioTimer = setInterval(playSoftChord, 3800);
+                offIcon.classList.add('hidden');
+                onIcon.classList.remove('hidden');
+            } else {
+                isAudioPlaying = false;
+                clearInterval(audioTimer);
+                offIcon.classList.remove('hidden');
+                onIcon.classList.add('hidden');
+            }
+        }
+
+        function setupUIEvents() {
+            document.getElementById('modal-close').addEventListener('click', closeArtworkModal);
+            document.getElementById('art-modal').addEventListener('click', (e) => {
+                if (e.target.id === 'art-modal') closeArtworkModal();
+            });
+
+            document.getElementById('modal-upload-btn').addEventListener('click', () => {
+                document.getElementById('upload-single-input').click();
+            });
+            document.getElementById('upload-single-input').addEventListener('change', (e) => {
+                applyUploadedFile(e.target.files[0], activeArtIndex);
+                e.target.value = '';
+            });
+
+            document.getElementById('btn-quick-upload').addEventListener('click', () => {
+                document.getElementById('upload-quick-input').click();
+            });
+            document.getElementById('upload-quick-input').addEventListener('change', (e) => {
+                applyUploadedFile(e.target.files[0], nextQuickUploadIndex);
+                nextQuickUploadIndex = (nextQuickUploadIndex + 1) % artworks.length;
+                e.target.value = '';
+            });
+
+            document.getElementById('btn-audio').addEventListener('click', toggleAudio);
+        }
+
+        // ============================================================
+        // 9. ANIMATION LOOP & RESIZE
+        // ============================================================
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            camYaw -= lookInput.x * 1.9 * dt;
+            camPitch -= lookInput.y * 1.2 * dt;
+            camPitch = Math.max(-0.65, Math.min(0.65, camPitch));
+
+            let fwd = -moveInput.y;
+            let str = moveInput.x;
+            if (keys['KeyW'] || keys['ArrowUp']) fwd += 1;
+            if (keys['KeyS'] || keys['ArrowDown']) fwd -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) str += 1;
+            if (keys['KeyA'] || keys['ArrowLeft']) str -= 1;
+
+            const mag = Math.hypot(fwd, str);
+            if (mag > 0.01) {
+                if (mag > 1) { fwd /= mag; str /= mag; }
+                const speed = 3.8 * dt;
+                const sinY = Math.sin(camYaw);
+                const cosY = Math.cos(camYaw);
+                camera.position.x += (-sinY * fwd + cosY * str) * speed;
+                camera.position.z += (-cosY * fwd - sinY * str) * speed;
+            }
+
+            camera.position.x = Math.max(CORRIDOR.minX, Math.min(CORRIDOR.maxX, camera.position.x));
+            camera.position.z = Math.max(CORRIDOR.minZ, Math.min(CORRIDOR.maxZ, camera.position.z));
+            camera.rotation.set(camPitch, camYaw, 0);
+
+            if (bokehPoints) {
+                bokehPoints.position.y = Math.sin(elapsed * 0.45) * 0.14;
+                bokehPoints.rotation.y = Math.sin(elapsed * 0.08) * 0.02;
+            }
+            if (nightSkyMaterial) {
+                const skyTone = 0.88 + Math.sin(elapsed * 0.6) * 0.08;
+                nightSkyMaterial.color.setScalar(skyTone);
+            }
+            for (let i = 0; i < fairyBulbs.length; i += 2) {
+                const item = fairyBulbs[i];
+                const pulse = 0.85 + Math.sin(elapsed * 1.8 + item.phase) * 0.15;
+                item.mesh.scale.setScalar(pulse);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('load', init);
+    })();
+    </script>
+</body>
+</html>
