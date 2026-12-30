@@ -1,0 +1,383 @@
+<!-- ... existing code ... -->
+    <title>Galeri Kenangan Kita — Museum Cinta 3D</title>
+<!-- ... existing code ... -->
+    <header class="fixed top-0 left-0 right-0 z-20 flex items-center justify-between px-3 py-2.5 sm:px-6 sm:py-3.5 pointer-events-none gap-2">
+        <!-- Judul Galeri -->
+        <div class="pointer-events-auto bg-white/75 backdrop-blur-md border border-rose-200/80 shadow-sm rounded-2xl px-3.5 py-2 flex items-center gap-2.5 shrink-0">
+            <div class="w-2.5 h-2.5 rounded-full bg-rose-700 shadow-sm"></div>
+            <div>
+                <h1 class="font-serif-display text-sm sm:text-lg font-semibold tracking-tight text-stone-900 leading-tight">Galeri Kenangan Kita</h1>
+                <p class="text-[10px] sm:text-xs text-rose-900/70 leading-tight hidden sm:block">Gerhana &amp; Dinta • Ketuk bingkai untuk detail</p>
+            </div>
+        </div>
+<!-- ... existing code ... -->
+        // Posisi awal di pintu masuk lorong menghadap lurus ke karya utama di ujung (-Z)
+        const INITIAL_POS = { x: 0, y: 1.7, z: 19.6 };
+        let camYaw = 0;
+        let camPitch = 0;
+
+        // Referensi animasi suasana romantis (bokeh emas & bintang berkedip)
+        let bokehPoints = null;
+        let nightSkyMaterial = null;
+        const fairyBulbs = [];
+
+        // Animasi teleportasi halus (lerp)
+<!-- ... existing code ... -->
+        // 2. Tekstur Dinding Blush / Rose-Taupe Hangat & Lembut
+        function createWallTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, 256);
+            grad.addColorStop(0, '#ead8d2');    // Dusty rose hangat lembut di atas
+            grad.addColorStop(0.55, '#f2e3dc'); // Cream-blush intim di tengah
+            grad.addColorStop(1, '#e5cfc7');    // Rose-taupe hangat di bawah
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 256, 256);
+
+            for (let i = 0; i < 1800; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(186,142,130,0.035)' : 'rgba(255,248,242,0.04)';
+                ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+            }
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(6, 1);
+            texture.encoding = THREE.sRGBEncoding;
+            return texture;
+        }
+
+        // 2b. Tekstur Langit Malam Biru Tua Berbintang untuk Atap Skylight
+        function createNightSkyTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+
+            const grad = ctx.createLinearGradient(0, 0, 0, 1024);
+            grad.addColorStop(0, '#070f24');
+            grad.addColorStop(0.5, '#0d1b3d');
+            grad.addColorStop(1, '#09142e');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 1024);
+
+            // Awan nebula biru-keunguan sangat tipis
+            for (let i = 0; i < 12; i++) {
+                const gx = Math.random() * 512;
+                const gy = Math.random() * 1024;
+                const gr = 90 + Math.random() * 140;
+                const neb = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+                neb.addColorStop(0, 'rgba(92, 118, 185, 0.08)');
+                neb.addColorStop(1, 'rgba(92, 118, 185, 0)');
+                ctx.fillStyle = neb;
+                ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+            }
+
+            // Bintang-bintang halus berkilau
+            for (let i = 0; i < 360; i++) {
+                const sx = Math.random() * 512;
+                const sy = Math.random() * 1024;
+                const sr = Math.random() < 0.85 ? Math.random() * 1.3 + 0.4 : Math.random() * 2.2 + 1.2;
+                const alpha = 0.45 + Math.random() * 0.55;
+                ctx.fillStyle = Math.random() > 0.25 ? `rgba(255, 246, 224, ${alpha})` : `rgba(202, 220, 255, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 3);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+<!-- ... existing code ... -->
+        // 4. Tekstur Papan Sambutan Romantis di Dinding Awal
+        function createWelcomeSignTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 320;
+            const ctx = canvas.getContext('2d');
+            const bg = ctx.createLinearGradient(0, 0, 640, 320);
+            bg.addColorStop(0, '#2a1c29');
+            bg.addColorStop(1, '#182442');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, 640, 320);
+
+            ctx.strokeStyle = '#e5c17d';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(18, 18, 604, 284);
+            ctx.strokeStyle = 'rgba(229, 193, 125, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(28, 28, 584, 264);
+
+            ctx.fillStyle = '#e5c17d';
+            ctx.font = '500 20px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('GALERI KENANGAN KITA', 320, 92);
+
+            ctx.fillStyle = '#fff5f0';
+            ctx.font = 'italic 46px Georgia, serif';
+            ctx.fillText('Gerhana & Dinta', 320, 168);
+
+            ctx.fillStyle = '#e5cfd5';
+            ctx.font = '18px sans-serif';
+            ctx.fillText('Setiap bingkai menyimpan tawa & cerita indah kita', 320, 232);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+<!-- ... existing code ... -->
+        // --- DAFTAR 11 KARYA KENANGAN (5 KIRI, 5 KANAN, 1 UTAMA BESAR) ---
+        const artSpecs = [
+            // Dinding Kiri
+            { title: "Senja Pertama Kita", artist: "Gerhana & Dinta", year: "2024", description: "Momen hangat saat kita pertama kali menikmati matahari terbenam bersama dengan obrolan tanpa henti.", type: "sunset-hills", c1: "#f9e3cf", c2: "#e8b490", acc: "#f59e62", side: "left", z: 14 },
+            { title: "Langkah Di Sudut Kota", artist: "Gerhana & Dinta", year: "2025", description: "Berjalan beriringan menyusuri bangunan favorit sambil tertawa kecil di setiap sudut jalan.", type: "architecture", c1: "#e6dfd5", c2: "#4d6775", acc: "#c97a57", side: "left", z: 7 },
+            { title: "Malam Penuh Cahaya", artist: "Gerhana & Dinta", year: "2025", description: "Lampu kota di malam hari yang terasa begitu syahdu saat kita menikmati angin malam berdua.", type: "city-night", c1: "#0d1b36", c2: "#192a4a", acc: "#f5d78e", side: "left", z: 0 },
+            { title: "Tenang Seperti Laut", artist: "Gerhana & Dinta", year: "2024", description: "Di dekatmu semuanya terasa tenang, seperti ombak lembut yang menyapa pantai di pagi hari.", type: "ocean-horizon", c1: "#d0e2eb", c2: "#8cb4c2", acc: "#fff3d6", side: "left", z: -7 },
+            { title: "Tumbuh Bersama", artist: "Gerhana & Dinta", year: "2025", description: "Semoga rasa sayang dan saling mengerti di antara kita selalu tumbuh lembut setiap harinya.", type: "botanical-minimal", c1: "#f2eee7", c2: "#e4dfd5", acc: "#d2d9cf", side: "left", z: -14 },
+
+            // Dinding Kanan
+            { title: "Tawa Di Meja Kopi", artist: "Gerhana & Dinta", year: "2024", description: "Obrolan sederhana dan segelas kopi hangat yang selalu berhasil membuat hari terasa lebih ringan.", type: "abstract", c1: "#f5f1e8", c2: "#9c6b53", acc: "#d8a45c", side: "right", z: 14 },
+            { title: "Janji Di Tepi Biru", artist: "Gerhana & Dinta", year: "2023", description: "Langit biru luas yang menjadi saksi doa dan harapan baik yang kita simpan untuk masa depan.", type: "ocean-horizon", c1: "#dce7ed", c2: "#799fb3", acc: "#ffefc7", side: "right", z: 7 },
+            { title: "Pagi Yang Hangat", artist: "Gerhana & Dinta", year: "2025", description: "Menyambut pagi dengan senyuman manis yang selalu menjadi alasan indah untuk bersyukur.", type: "architecture", c1: "#ece8e0", c2: "#6f8572", acc: "#d18260", side: "right", z: 0 },
+            { title: "Harmoni Dua Hati", artist: "Gerhana & Dinta", year: "2024", description: "Dua warna berbeda yang saling melengkapi menjadi satu lukisan indah bernama kita.", type: "abstract", c1: "#f4eee6", c2: "#2a456b", acc: "#df916a", side: "right", z: -7 },
+            { title: "Rindu Di Ujung Senja", artist: "Gerhana & Dinta", year: "2025", description: "Setiap kali jauh, langit senja selalu mengingatkan betapa berharganya setiap detik bersamamu.", type: "sunset-hills", c1: "#e6eff0", c2: "#b8cfd4", acc: "#f2d398", side: "right", z: -14 },
+
+            // Karya Utama Besar di Ujung Lorong (Z = -22)
+            { title: "Selamanya Bersamamu", artist: "Gerhana & Dinta", year: "2026", description: "Karya utama di ujung lorong ini adalah tempat favorit untuk memajang foto terbaik kita berdua.", type: "grand-finale", c1: "#1d355e", c2: "#0f203d", acc: "#f5d78e", side: "center", z: -22 }
+        ];
+
+        // --- INISIALISASI SCENE 3D ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color('#201926');
+            scene.fog = new THREE.Fog('#2b2029', 22, 54);
+<!-- ... existing code ... -->
+            buildLighting();
+            buildCorridorArchitecture();
+            buildWallSconces();
+            buildFairyLightsAndBokeh();
+            buildRosePetals();
+            buildWelcomeSign();
+            buildArtworksWithBarriers();
+            buildBenches();
+            buildPottedPlants();
+            buildMinimapAndCatalog();
+<!-- ... existing code ... -->
+        // --- PENCAHAYAAN GALERI ROMANTIS & SYAHDU ---
+        function buildLighting() {
+            // Redupkan cahaya global sedikit agar terasa hangat & intim, namun foto tetap jelas
+            const hemi = new THREE.HemisphereLight('#ffe9d6', '#162547', 0.56);
+            hemi.position.set(0, CORRIDOR.height, 0);
+            scene.add(hemi);
+
+            const ambient = new THREE.AmbientLight('#f9dfd4', 0.24);
+            scene.add(ambient);
+
+            // Lampu gantung warm amber lembut sepanjang lorong
+            for (let z = -18; z <= 18; z += 9) {
+                const pLight = new THREE.PointLight('#ffcb8e', 0.42, 19, 1.8);
+                pLight.position.set(0, CORRIDOR.height - 0.85, z);
+                scene.add(pLight);
+            }
+
+            // Lampu sorot hangat khusus untuk karya utama di ujung lorong
+            const heroLight = new THREE.PointLight('#ffdca8', 0.95, 16, 1.35);
+            heroLight.position.set(0, 4.2, -19.2);
+            scene.add(heroLight);
+        }
+
+        // --- ARSITEKTUR LORONG PANJANG, KARPET BIRU, WAINSCOTING & SKYLIGHT MALAM ---
+        function buildCorridorArchitecture() {
+<!-- ... existing code ... -->
+            // 3. Wainscoting (Panel Dinding Bawah) & Crown Molding (Lis Plafon)
+            const woodWhiteMat = new THREE.MeshStandardMaterial({ color: '#e8d7ce', roughness: 0.58 });
+            const goldAccentMat = new THREE.MeshStandardMaterial({ color: '#d8ba78', roughness: 0.3, metalness: 0.72 });
+<!-- ... existing code ... -->
+            // 4. Plafon Langit Malam Berbintang dengan Kisi Emas
+            const ceilingMat = new THREE.MeshStandardMaterial({ color: '#261e26', roughness: 0.88 });
+            const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ceilingMat);
+            ceiling.rotation.x = Math.PI / 2;
+            ceiling.position.y = H;
+            scene.add(ceiling);
+
+            // Panel skylight malam berbintang di tengah plafon
+            const nightSkyTex = createNightSkyTexture();
+            nightSkyMaterial = new THREE.MeshBasicMaterial({ map: nightSkyTex, color: '#ffffff' });
+            const skylight = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.15, L - 4),
+                nightSkyMaterial
+            );
+            skylight.rotation.x = Math.PI / 2;
+            skylight.position.y = H - 0.02;
+            scene.add(skylight);
+
+            // Bingkai kisi emas panjang di kiri-kanan skylight
+            [-1.08, 1.08].forEach(x => {
+                const frameRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, L - 4), goldAccentMat);
+                frameRail.position.set(x, H - 0.06, 0);
+                scene.add(frameRail);
+            });
+
+            // Balok melintang simetris berlis emas di plafon
+            for (let z = -18; z <= 18; z += 6) {
+                const beam = new THREE.Mesh(new THREE.BoxGeometry(W, 0.18, 0.22), ceilingMat);
+                beam.position.set(0, H - 0.09, z);
+                scene.add(beam);
+
+                const beamGold = new THREE.Mesh(new THREE.BoxGeometry(W - 0.4, 0.03, 0.05), goldAccentMat);
+                beamGold.position.set(0, H - 0.19, z);
+                scene.add(beamGold);
+            }
+
+            // Rel lampu track spotlight kiri & kanan
+            const trackMat = new THREE.MeshStandardMaterial({ color: '#3b302c', roughness: 0.4, metalness: 0.6 });
+            [-1.35, 1.35].forEach(x => {
+                const track = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, L - 6), trackMat);
+                track.position.set(x, H - 0.26, 0);
+                scene.add(track);
+            });
+        }
+
+        // --- LAMPU DINDING (WALL SCONCE) WARM AMBER DI ANTARA BINGKAI ---
+        function buildWallSconces() {
+            const brassMat = new THREE.MeshStandardMaterial({ color: '#d8ba78', roughness: 0.28, metalness: 0.8 });
+            const glowMat = new THREE.MeshBasicMaterial({ color: '#ffdfa8' });
+            const zPositions = [10.5, 3.5, -3.5, -10.5];
+
+            zPositions.forEach(z => {
+                [-CORRIDOR.width / 2 + 0.05, CORRIDOR.width / 2 - 0.05].forEach((x, idx) => {
+                    const sconce = new THREE.Group();
+                    sconce.position.set(x, 2.25, z);
+                    sconce.rotation.y = idx === 0 ? Math.PI / 2 : -Math.PI / 2;
+
+                    const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.04), brassMat);
+                    sconce.add(backPlate);
+
+                    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.24, 14), glowMat);
+                    shade.position.set(0, 0.06, 0.1);
+                    sconce.add(shade);
+
+                    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.025, 14), brassMat);
+                    capTop.position.set(0, 0.185, 0.1);
+                    sconce.add(capTop);
+
+                    const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.025, 14), brassMat);
+                    capBot.position.set(0, -0.065, 0.1);
+                    sconce.add(capBot);
+
+                    scene.add(sconce);
+
+                    // Pancaran cahaya amber hangat lokal (hanya di posisi strategis agar tetap ringan)
+                    if (z === 10.5 || z === -3.5) {
+                        const sLight = new THREE.PointLight('#ffc98a', 0.36, 7.5, 2);
+                        sLight.position.set(idx === 0 ? x + 0.35 : x - 0.35, 2.3, z);
+                        scene.add(sLight);
+                    }
+                });
+            });
+        }
+
+        // --- UNTAIAIN FAIRY LIGHTS MELENGKUNG & PARTIKEL BOKEH EMAS ---
+        function buildFairyLightsAndBokeh() {
+            const wireMat = new THREE.MeshBasicMaterial({ color: '#3d312c' });
+            const bulbGeo = new THREE.SphereGeometry(0.042, 8, 8);
+            const halfW = CORRIDOR.width / 2 - 0.15;
+
+            // 1. Untaian fairy lights melengkung dari kiri ke kanan di sepanjang plafon
+            for (let z = -17.5; z <= 17.5; z += 5) {
+                const curve = new THREE.CatmullRomCurve3([
+                    new THREE.Vector3(-halfW, 4.65, z),
+                    new THREE.Vector3(-halfW * 0.45, 4.22, z + 0.2),
+                    new THREE.Vector3(0, 4.08, z + 0.28),
+                    new THREE.Vector3(halfW * 0.45, 4.22, z + 0.2),
+                    new THREE.Vector3(halfW, 4.65, z)
+                ]);
+                const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.008, 6, false), wireMat);
+                scene.add(wire);
+
+                const bulbPts = curve.getPoints(9);
+                bulbPts.forEach((pt, i) => {
+                    if (i === 0 || i === bulbPts.length - 1) return;
+                    const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe1a3' });
+                    const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+                    bulb.position.copy(pt);
+                    bulb.position.y -= 0.04;
+                    scene.add(bulb);
+                    fairyBulbs.push({ mesh: bulb, phase: Math.random() * Math.PI * 2 });
+                });
+            }
+
+            // 2. Partikel bokeh / kunang-kunang emas lembut yang melayang pelan
+            const count = 95;
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * (CORRIDOR.width - 0.8);
+                positions[i * 3 + 1] = 0.6 + Math.random() * 3.8;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * (CORRIDOR.length - 4);
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({
+                color: '#ffdf9e',
+                size: 0.085,
+                transparent: true,
+                opacity: 0.65,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            bokehPoints = new THREE.Points(geo, mat);
+            scene.add(bokehPoints);
+        }
+
+        // --- KELOPAK BUNGA MAWAR DI TEPI KARPET BIRU & LIS MARMER ---
+        function buildRosePetals() {
+            const petalGeo = new THREE.CircleGeometry(0.055, 6);
+            const petalColors = ['#b91c3c', '#d14764', '#e88b9c', '#9e1934'];
+            const petalMats = petalColors.map(c => new THREE.MeshStandardMaterial({
+                color: c,
+                roughness: 0.75,
+                side: THREE.DoubleSide
+            }));
+
+            const halfW = CORRIDOR.width / 2 - 0.34;
+            for (let i = 0; i < 64; i++) {
+                const side = Math.random() > 0.5 ? 1 : -1;
+                const px = side * (halfW - Math.random() * 0.42);
+                const pz = (Math.random() - 0.5) * (CORRIDOR.length - 5);
+                const petal = new THREE.Mesh(petalGeo, petalMats[i % petalMats.length]);
+                petal.position.set(px, 0.025 + Math.random() * 0.008, pz);
+                petal.rotation.x = -Math.PI / 2 + (Math.random() - 0.5) * 0.25;
+                petal.rotation.z = Math.random() * Math.PI * 2;
+                petal.scale.set(1.2, 0.75 + Math.random() * 0.35, 1);
+                scene.add(petal);
+            }
+        }
+<!-- ... existing code ... -->
+            updateMinimapPlayer();
+
+            // Animasi halus kunang-kunang/bokeh emas & kedipan lembut fairy lights
+            const elapsed = clock.elapsedTime;
+            if (bokehPoints) {
+                bokehPoints.position.y = Math.sin(elapsed * 0.45) * 0.14;
+                bokehPoints.rotation.y = Math.sin(elapsed * 0.08) * 0.02;
+            }
+            if (nightSkyMaterial) {
+                const skyTone = 0.88 + Math.sin(elapsed * 0.6) * 0.08;
+                nightSkyMaterial.color.setScalar(skyTone);
+            }
+            for (let i = 0; i < fairyBulbs.length; i += 3) {
+                const item = fairyBulbs[i];
+                const pulse = 0.85 + Math.sin(elapsed * 1.8 + item.phase) * 0.15;
+                item.mesh.scale.setScalar(pulse);
+            }
+
+            renderer.render(scene, camera);
+        }
+<!-- ... existing code ... -->
