@@ -735,6 +735,27 @@
                     material: artMat,
                     dataUrl: canvas.toDataURL('image/jpeg', 0.9)
                 });
+                const img = new Image();
+img.onload = () => {
+    const tex = new THREE.Texture(img);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tex.needsUpdate = true;
+    artMat.map = tex;
+    artMat.needsUpdate = true;
+    artworks[idx].dataUrl = img.src;
+
+    // bingkai mengikuti bentuk foto, potret tidak melar
+    const ratio = img.width / img.height;
+    const maxH = isHero ? 2.6 : 1.9;
+    let w = frameW, h = w / ratio;
+    if (h > maxH) { h = maxH; w = h * ratio; }
+    photoMesh.scale.set(w / frameW, h / frameH, 1);
+    frameMesh.scale.set((w + 0.16) / (frameW + 0.16), (h + 0.16) / (frameH + 0.16), 1);
+    lampArm.position.y = lampHead.position.y = h / 2 + 0.22;
+    lampStrip.position.y = h / 2 + 0.194;
+};
+img.src = 'foto/' + (idx + 1) + '.jpg';
             });
         }
 
